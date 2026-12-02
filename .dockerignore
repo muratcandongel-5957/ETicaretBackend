@@ -1,0 +1,9 @@
+.env
+.git
+.vs
+frontend
+postman
+**/bin
+**/obj
+**/appsettings.Development.local.json
+**/appsettings.Development.local.example.json
