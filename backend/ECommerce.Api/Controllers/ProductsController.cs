@@ -3,6 +3,7 @@ using ECommerce.Application.Messaging;
 using Microsoft.AspNetCore.Authorization;
 using ECommerce.Api.Contracts;
 using ECommerce.Api.Filters;
+using ECommerce.Api.Identity;
 using ECommerce.Application.Abstractions.Services;
 using ECommerce.Application.Abstractions.Storage;
 using ECommerce.Domain.Entities;
@@ -74,7 +75,12 @@ public sealed class ProductsController(
         return product is null ? NotFound() : Ok(ToResponse(product));
     }
     /// <summary>Yeni bir ürün oluşturur.</summary>
-    [Authorize(Roles = "Admin")]
+    [RolePermissionFilter(Permissions.ProductRead)]
+    [HttpGet("manage/paged")]
+    public Task<ActionResult<ProductPageResponse>> ReadProductsPage([FromQuery] ProductPageRequest request, CancellationToken ct) =>
+        GetProductsPage(request, ct);
+
+    [RolePermissionFilter(Permissions.ProductCreate)]
     [HttpPost]
     [TypeFilter(typeof(ValidationFilter<ProductRequest>))]
     public async Task<ActionResult<ProductResponse>> CreateProduct(
@@ -90,7 +96,7 @@ public sealed class ProductsController(
     }
 
     /// <summary>Mevcut ürünün alanlarını günceller.</summary>
-    [Authorize(Roles = "Admin")]
+    [RolePermissionFilter(Permissions.ProductUpdate)]
     [HttpPut("{id:guid}")]
     [TypeFilter(typeof(ValidationFilter<ProductRequest>))]
     public async Task<ActionResult<ProductResponse>> UpdateProduct(
@@ -111,7 +117,7 @@ public sealed class ProductsController(
     }
 
     /// <summary>Guid kimliğiyle ürünü siler.</summary>
-    [Authorize(Roles = "Admin")]
+    [RolePermissionFilter(Permissions.ProductDelete)]
     [HttpDelete("{id:guid}")]
     public async Task<IActionResult> DeleteProduct(Guid id, CancellationToken cancellationToken)
     {

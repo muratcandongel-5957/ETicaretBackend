@@ -6,8 +6,13 @@ using ECommerce.Domain.Entities;
 namespace ECommerce.Application.Features;
 
 public sealed record CreateOrderCommand(Order Order, IReadOnlyCollection<Guid> ProductIds) : ICommand<Order>;
-public sealed class CreateOrderCommandHandler(ICommerceWriteService service) : IRequestHandler<CreateOrderCommand, Order>
+public sealed class CreateOrderCommandHandler(ICommerceWriteService service, IShoppingChangePublisher events)
+    : IRequestHandler<CreateOrderCommand, Order>
 {
-    public Task<Order> Handle(CreateOrderCommand r, CancellationToken cancellationToken) =>
-        service.CreateOrderAsync(r.Order, r.ProductIds, cancellationToken);
+    public async Task<Order> Handle(CreateOrderCommand r, CancellationToken cancellationToken)
+    {
+        var order = await service.CreateOrderAsync(r.Order, r.ProductIds, cancellationToken);
+        await events.OrderChangedAsync(order.Id);
+        return order;
+    }
 }

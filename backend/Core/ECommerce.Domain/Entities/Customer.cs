@@ -7,6 +7,7 @@ namespace ECommerce.Domain.Entities;
 /// </summary>
 public sealed class Customer : BaseEntity
 {
+    public Guid? UserId { get; set; }
     public string Name { get; set; } = string.Empty;
 
     public ICollection<Order> Orders { get; set; } = new List<Order>();

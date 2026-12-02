@@ -1,4 +1,5 @@
 using ECommerce.Domain.Entities;
+using ECommerce.Persistence.Services;
 using Microsoft.EntityFrameworkCore;
 
 namespace ECommerce.Persistence.Contexts;
@@ -17,9 +18,65 @@ public sealed class ECommerceDbContext(DbContextOptions<ECommerceDbContext> opti
     public DbSet<FileRecord> Files => Set<FileRecord>();
 
     public DbSet<ProductImage> ProductImages => Set<ProductImage>();
+    public DbSet<Basket> Baskets => Set<Basket>();
+    public DbSet<BasketItem> BasketItems => Set<BasketItem>();
+    public DbSet<QueuedMail> MailQueue => Set<QueuedMail>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<QueuedMail>(mail =>
+        {
+            mail.ToTable("mail_queue");
+            mail.Property(item => item.Recipient).HasMaxLength(254);
+            mail.Property(item => item.Subject).HasMaxLength(200);
+            mail.HasIndex(item => item.NextAttemptAt);
+        });
+        // Identity kendi migration'larıyla yönetilir. Ticaret modeli yalnızca hesabın anahtarını referans alır.
+        modelBuilder.SharedTypeEntity<Dictionary<string, object>>("IdentityAccount", account =>
+        {
+            account.ToTable("AspNetUsers", table => table.ExcludeFromMigrations());
+            account.IndexerProperty<Guid>("Id");
+            account.HasKey("Id");
+        });
+        modelBuilder.Entity<Basket>(basket =>
+        {
+            basket.ToTable("baskets");
+            basket.HasKey(b => b.Id);
+            basket.Property(b => b.Id).HasColumnName("id").ValueGeneratedNever();
+            basket.Property(b => b.UserId).HasColumnName("user_id");
+            basket.Property(b => b.CreatedDate).HasColumnName("created_date");
+            basket.Property(b => b.UpdatedDate).HasColumnName("updated_date");
+            basket.Property(b => b.CheckedOutAt).HasColumnName("checked_out_at");
+            basket.HasIndex(b => b.UserId).IsUnique().HasFilter("checked_out_at IS NULL");
+            basket.HasOne("IdentityAccount", navigationName: null).WithMany().HasForeignKey(nameof(Basket.UserId))
+                .OnDelete(DeleteBehavior.Restrict);
+            basket.HasMany(b => b.Items).WithOne().HasForeignKey(item => item.BasketId);
+        });
+        modelBuilder.Entity<BasketItem>(item =>
+        {
+            item.ToTable("basket_items", table => table.HasCheckConstraint("CK_basket_items_quantity", "quantity > 0"));
+            item.HasKey(i => i.Id);
+            item.Property(i => i.Id).HasColumnName("id").ValueGeneratedNever();
+            item.Property(i => i.BasketId).HasColumnName("basket_id");
+            item.Property(i => i.ProductId).HasColumnName("product_id");
+            item.Property(i => i.Quantity).HasColumnName("quantity");
+            item.Property(i => i.CreatedDate).HasColumnName("created_date");
+            item.Property(i => i.UpdatedDate).HasColumnName("updated_date");
+            item.HasIndex(i => new { i.BasketId, i.ProductId }).IsUnique();
+            item.HasOne(i => i.Product).WithMany().HasForeignKey(i => i.ProductId);
+        });
+        modelBuilder.Entity<OrderLine>(line =>
+        {
+            line.ToTable("order_lines", table => table.HasCheckConstraint("CK_order_lines_values",
+                "quantity > 0 AND unit_price >= 0"));
+            line.HasKey(l => new { l.OrderId, l.ProductId });
+            line.Property(l => l.OrderId).HasColumnName("order_id");
+            line.Property(l => l.ProductId).HasColumnName("product_id");
+            line.Property(l => l.ProductName).HasColumnName("product_name").IsRequired();
+            line.Property(l => l.Quantity).HasColumnName("quantity");
+            line.Property(l => l.UnitPrice).HasColumnName("unit_price");
+        });
+
         modelBuilder.Entity<Product>(product =>
         {
             // Mevcut products tablosunun adlarını koruyarak kayıtları migration sırasında saklarız.
@@ -39,6 +96,10 @@ public sealed class ECommerceDbContext(DbContextOptions<ECommerceDbContext> opti
             customer.HasKey(c => c.Id);
             customer.Property(c => c.Id).HasColumnName("id").ValueGeneratedNever();
             customer.Property(c => c.Name).HasColumnName("name").IsRequired();
+            customer.Property(c => c.UserId).HasColumnName("user_id");
+            customer.HasIndex(c => c.UserId).IsUnique();
+            customer.HasOne("IdentityAccount", navigationName: null).WithMany().HasForeignKey(nameof(Customer.UserId))
+                .OnDelete(DeleteBehavior.SetNull);
             customer.Property(c => c.CreatedDate).HasColumnName("created_date");
             customer.Property(c => c.UpdatedDate).HasColumnName("updated_date");
         });
@@ -78,6 +139,11 @@ public sealed class ECommerceDbContext(DbContextOptions<ECommerceDbContext> opti
             order.HasKey(o => o.Id);
             order.Property(o => o.Id).HasColumnName("id").ValueGeneratedNever();
             order.Property(o => o.CustomerId).HasColumnName("customer_id");
+            order.Property(o => o.BasketId).HasColumnName("basket_id");
+            order.Property(o => o.CompletedAt).HasColumnName("completed_at");
+            order.HasOne<Basket>().WithOne().HasForeignKey<Order>(o => o.BasketId)
+                .OnDelete(DeleteBehavior.Restrict);
+            order.HasMany(o => o.Lines).WithOne().HasForeignKey(l => l.OrderId);
             order.Property(o => o.Description).HasColumnName("description").IsRequired();
             order.Property(o => o.Address).HasColumnName("address").IsRequired();
             order.Property(o => o.CreatedDate).HasColumnName("created_date");

@@ -8,6 +8,8 @@ namespace ECommerce.Domain.Entities;
 public sealed class Order : BaseEntity
 {
     public Guid CustomerId { get; set; }
+    public Guid? BasketId { get; set; }
+    public DateTime? CompletedAt { get; set; }
 
     public Customer Customer { get; set; } = null!;
 
@@ -16,4 +18,5 @@ public sealed class Order : BaseEntity
     public string Address { get; set; } = string.Empty;
 
     public ICollection<Product> Products { get; set; } = new List<Product>();
+    public ICollection<OrderLine> Lines { get; set; } = new List<OrderLine>();
 }

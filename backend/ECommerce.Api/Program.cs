@@ -1,11 +1,18 @@
 using ECommerce.Api.Contracts;
+using ECommerce.Api.Diagnostics;
 using ECommerce.Api.Identity;
+using ECommerce.Api.Mail;
+using ECommerce.Api.Realtime;
+using ECommerce.Application.Abstractions.Services;
 using ECommerce.Application.Messaging;
 using ECommerce.Api.Services;
 using ECommerce.Api.Validators;
 using ECommerce.Infrastructure;
 using ECommerce.Persistence;
+using ECommerce.Persistence.Contexts;
 using FluentValidation;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.DataProtection;
 using Npgsql;
 using System.Threading.RateLimiting;
 
@@ -15,6 +22,18 @@ if (builder.Environment.IsDevelopment())
 {
     builder.Configuration.AddJsonFile("appsettings.Development.local.json", optional: true, reloadOnChange: true);
 }
+
+builder.AddApplicationLogging();
+builder.Services.AddProblemDetails();
+builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
+builder.Services.AddSignalR();
+builder.Services.AddSingleton<IProductChangePublisher, SignalRProductChangePublisher>();
+builder.Services.AddSingleton<IShoppingChangePublisher, SignalRShoppingChangePublisher>();
+var protection = builder.Services.AddDataProtection().SetApplicationName("ECommerce.Api");
+if (!string.IsNullOrWhiteSpace(builder.Configuration["DataProtection:KeysPath"]))
+    protection.PersistKeysToFileSystem(new DirectoryInfo(builder.Configuration["DataProtection:KeysPath"]!));
+builder.Services.AddScoped<MailQueue>();
+builder.Services.AddHostedService<MailDelivery>();
 
 var allowedOrigins = (builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [])
     .Where(origin => !string.IsNullOrWhiteSpace(origin))
@@ -54,6 +73,11 @@ builder.Services.AddHostedService<ProductSearchReindexService>();
 
 var app = builder.Build();
 await app.InitializeIdentityAsync();
+await using (var scope = app.Services.CreateAsyncScope())
+    await scope.ServiceProvider.GetRequiredService<ECommerceDbContext>().Database.MigrateAsync();
+
+app.UseApplicationRequestLogging();
+app.UseExceptionHandler();
 
 if (app.Environment.IsDevelopment())
 {
@@ -96,5 +120,8 @@ app.MapGet("/api/health/database", async (IConfiguration configuration, Cancella
 });
 
 app.MapControllers();
+app.MapHub<ProductHub>("/hubs/products");
+app.MapHub<BasketHub>("/hubs/basket", options => options.CloseOnAuthenticationExpiration = true);
+app.MapHub<OrderHub>("/hubs/orders", options => options.CloseOnAuthenticationExpiration = true);
 
 app.Run();

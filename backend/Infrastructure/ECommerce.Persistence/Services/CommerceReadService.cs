@@ -19,11 +19,13 @@ public sealed class CommerceReadService(ECommerceDbContext dbContext) : ICommerc
             .FirstOrDefaultAsync(customer => customer.Id == id, cancellationToken);
 
     public async Task<IReadOnlyList<Order>> GetOrdersAsync(CancellationToken cancellationToken = default) =>
-        await dbContext.Orders.AsNoTracking().Include(order => order.Products)
+        await dbContext.Orders.AsNoTracking().Include(order => order.Products).Include(order => order.Lines)
+            .AsSplitQuery()
             .OrderByDescending(order => order.CreatedDate).ThenBy(order => order.Id)
             .ToListAsync(cancellationToken);
 
     public Task<Order?> GetOrderAsync(Guid id, CancellationToken cancellationToken = default) =>
-        dbContext.Orders.AsNoTracking().Include(order => order.Products)
+        dbContext.Orders.AsNoTracking().Include(order => order.Customer).Include(order => order.Products).Include(order => order.Lines)
+            .AsSplitQuery()
             .FirstOrDefaultAsync(order => order.Id == id, cancellationToken);
 }

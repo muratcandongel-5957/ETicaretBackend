@@ -1,6 +1,8 @@
 using System.Text;
+using System.Security.Claims;
 using ECommerce.Persistence.Identity;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
@@ -10,6 +12,9 @@ public static class IdentityRegistration
 {
     public static void AddAppIdentity(this IServiceCollection services, IConfiguration config)
     {
+        services.AddOptions<JwtOptions>().Bind(config.GetSection("Jwt")).ValidateDataAnnotations().ValidateOnStart();
+        services.Configure<DataProtectionTokenProviderOptions>(options =>
+            options.TokenLifespan = PasswordResetHandlers.TokenLifetime);
         var key = config["Jwt:SigningKey"];
         if (string.IsNullOrWhiteSpace(key) || Encoding.UTF8.GetByteCount(key) < 32)
             throw new InvalidOperationException("Jwt:SigningKey en az 32 bayt olmalıdır. Ortam değişkeni veya user-secrets kullanın.");
@@ -24,12 +29,38 @@ public static class IdentityRegistration
             o.DefaultAuthenticateScheme = JwtBearerDefaults.AuthenticationScheme;
             o.DefaultChallengeScheme = JwtBearerDefaults.AuthenticationScheme;
         }).AddJwtBearer(o => {
+            o.Events = new JwtBearerEvents
+            {
+                OnMessageReceived = context =>
+                {
+                    // Tarayıcı WebSocket/SSE bağlantısı Authorization başlığını taşıyamaz.
+                    var path = context.HttpContext.Request.Path;
+                    if ((path == "/hubs/basket" || path == "/hubs/orders") &&
+                        context.Request.Query["access_token"] is { Count: 1 } token)
+                        context.Token = token[0];
+                    return Task.CompletedTask;
+                },
+                OnTokenValidated = async context =>
+                {
+                    var principal = context.Principal!;
+                    if (!Guid.TryParse(principal.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
+                    {
+                        context.Fail("Oturum geçersiz.");
+                        return;
+                    }
+                    var db = context.HttpContext.RequestServices.GetRequiredService<IdentityContext>();
+                    var stamp = await db.Users.Where(user => user.Id == userId)
+                        .Select(user => user.SecurityStamp).SingleOrDefaultAsync(context.HttpContext.RequestAborted);
+                    if (stamp is null || principal.FindFirstValue("session_stamp") != RefreshTokenService.Hash(stamp))
+                        context.Fail("Oturum sona erdi.");
+                }
+            };
             o.TokenValidationParameters = new() {
                 ValidateIssuer = true, ValidateAudience = true, ValidateLifetime = true,
                 ValidateIssuerSigningKey = true, ValidIssuer = config["Jwt:Issuer"],
                 ValidAudience = config["Jwt:Audience"],
                 IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(key)),
-                ClockSkew = TimeSpan.FromSeconds(30)
+                ClockSkew = TimeSpan.FromSeconds(config.GetValue<int>("Jwt:ClockSkewSeconds", 10))
             };
         }).AddCookie(IdentityConstants.ExternalScheme, o => {
             o.Cookie.Name = "ecommerce.external";
@@ -59,7 +90,15 @@ public static class IdentityRegistration
                 };
             });
         }
-        services.AddAuthorization();
+        services.AddAuthorization(options =>
+        {
+            foreach (var permission in Permissions.Endpoints.Select(item => item.Key).Append(Permissions.Admin))
+                options.AddPolicy(permission, policy => policy.RequireAuthenticatedUser()
+                    .AddRequirements(new PermissionRequirement(permission)));
+        });
+        services.AddScoped<PermissionAccess>();
+        services.AddScoped<IAuthorizationHandler, PermissionHandler>();
         services.AddScoped<AuthService>();
+        services.AddScoped<RefreshTokenService>();
     }
 }

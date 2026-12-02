@@ -32,4 +32,8 @@ public sealed record CustomerResponse(Guid Id, string Name, DateTime CreatedDate
 
 public sealed record OrderResponse(
     Guid Id, Guid CustomerId, string Description, string Address, Guid[] ProductIds,
-    DateTime CreatedDate, DateTime? UpdatedDate);
+    DateTime CreatedDate, DateTime? UpdatedDate, Guid? BasketId,
+    OrderLineResponse[] Lines, decimal? Total, DateTime? CompletedAt, string? CustomerName,
+    string[] ProductNames);
+
+public sealed record OrderLineResponse(Guid ProductId, string ProductName, int Quantity, long UnitPrice);

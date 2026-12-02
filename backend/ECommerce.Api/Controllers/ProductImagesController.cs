@@ -2,6 +2,7 @@ using ECommerce.Application.Features;
 using ECommerce.Application.Messaging;
 using Microsoft.AspNetCore.Authorization;
 using ECommerce.Api.Contracts;
+using ECommerce.Api.Identity;
 using ECommerce.Application.Abstractions.Services;
 using Microsoft.AspNetCore.Mvc;
 
@@ -25,7 +26,7 @@ public sealed class ProductImagesController(
             .Select(file => ToResponse(productId, file)).ToArray());
     }
 
-    [Authorize(Roles = "Admin")]
+    [RolePermissionFilter(Permissions.ProductUpdate)]
     [HttpPost]
     [Consumes("multipart/form-data")]
     [RequestSizeLimit(26 * 1024 * 1024)]

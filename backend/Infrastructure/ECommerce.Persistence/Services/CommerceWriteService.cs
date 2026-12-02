@@ -67,11 +67,23 @@ public sealed class CommerceWriteService(ECommerceDbContext dbContext) : ICommer
     public async Task<Order?> UpdateOrderAsync(Guid id, Order changes, IReadOnlyCollection<Guid> productIds,
         CancellationToken cancellationToken = default)
     {
-        var order = await dbContext.Orders.Include(item => item.Products)
+        var order = await dbContext.Orders.Include(item => item.Products).Include(item => item.Lines)
+            .AsSplitQuery()
             .FirstOrDefaultAsync(item => item.Id == id, cancellationToken);
         if (order is null)
         {
             return null;
+        }
+
+        if (order.BasketId.HasValue)
+        {
+            if (changes.CustomerId != order.CustomerId || !productIds.ToHashSet().SetEquals(order.Lines.Select(l => l.ProductId)))
+                throw new ArgumentException("Sepetten oluşturulan siparişin müşterisi ve ürünleri değiştirilemez.");
+
+            order.Description = changes.Description;
+            order.Address = changes.Address;
+            await dbContext.SaveChangesAsync(cancellationToken);
+            return order;
         }
 
         await ValidateCustomerAsync(changes.CustomerId, cancellationToken);

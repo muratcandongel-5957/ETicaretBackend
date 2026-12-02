@@ -5,18 +5,25 @@ using ECommerce.Application.Messaging;
 using ECommerce.Persistence.Identity;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.IdentityModel.Tokens;
+using Microsoft.Extensions.Options;
 namespace ECommerce.Api.Identity;
 
-public sealed class AuthService(UserManager<AppUser> users, IConfiguration configuration)
+public sealed class AuthService(UserManager<AppUser> users, IConfiguration configuration,
+    IdentityContext db, IOptions<JwtOptions> options)
 {
-    public async Task<AuthResult> IssueAsync(AppUser user)
+    public async Task<AuthResult> IssueAsync(AppUser user, Guid? familyId = null,
+        DateTime? refreshExpiry = null, CancellationToken ct = default)
     {
         var roles = (await users.GetRolesAsync(user)).ToArray();
-        var expiry = DateTime.UtcNow.AddMinutes(30);
+        var now = DateTime.UtcNow;
+        var expiry = now.AddMinutes(options.Value.AccessTokenMinutes);
+        var refreshExpiresAt = refreshExpiry ?? now.AddDays(options.Value.RefreshTokenDays);
+        var refreshToken = RefreshTokenService.CreateToken();
         var claims = new List<Claim> {
             new(JwtRegisteredClaimNames.Sub, user.Id.ToString()),
             new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString()),
             new(ClaimTypes.NameIdentifier, user.Id.ToString()),
+            new("session_stamp", RefreshTokenService.Hash(user.SecurityStamp ?? "")),
             new(ClaimTypes.Name, user.FullName), new(ClaimTypes.Email, user.Email!)
         };
         claims.AddRange(roles.Select(role => new Claim(ClaimTypes.Role, role)));
@@ -24,8 +31,14 @@ public sealed class AuthService(UserManager<AppUser> users, IConfiguration confi
             claims, expires: expiry, signingCredentials: new SigningCredentials(
                 new SymmetricSecurityKey(Encoding.UTF8.GetBytes(configuration["Jwt:SigningKey"]!)),
                 SecurityAlgorithms.HmacSha256));
+        db.RefreshSessions.Add(new RefreshSession {
+            Id = Guid.NewGuid(), FamilyId = familyId ?? Guid.NewGuid(), UserId = user.Id,
+            TokenHash = RefreshTokenService.Hash(refreshToken), SecurityStamp = user.SecurityStamp ?? "",
+            CreatedAt = now, ExpiresAt = refreshExpiresAt
+        });
+        await db.SaveChangesAsync(ct);
         return new(true, new JwtSecurityTokenHandler().WriteToken(token), expiry,
-            new(user.Id, user.Email!, user.FullName, roles), []);
+            new(user.Id, user.Email!, user.FullName, roles), [], refreshToken, refreshExpiresAt);
     }
     public static AuthResult Failure(params string[] errors) => new(false, null, null, null, errors);
 }

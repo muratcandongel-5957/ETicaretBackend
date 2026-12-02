@@ -6,13 +6,21 @@ Mevcut ürün CRUD/sayfalama/arama, müşteri ve sipariş okuma/yazma, ürün g�
 
 Identity kullanıcıları Persistence/Identity/AppUser içinde IdentityUser<Guid> üzerinden tanımlıdır. IdentityContext, mevcut ticaret tablolarını değiştirmeden AspNetUsers, AspNetRoles ve ilişkili Identity tablolarını aynı PostgreSQL veritabanına ekler. IdentityInitial migration'ı API başlangıcında uygulanır. Normal kayıt hiçbir zaman Admin rolü vermez. Admin rolü ilk kurulumda oluşturulur; BOOTSTRAP_ADMIN_EMAIL ve BOOTSTRAP_ADMIN_PASSWORD birlikte ayarlıysa yönetici hazırlanır. Bu bilgisayarda yerel yönetici bilgileri git dışında kalan .env dosyasındadır. İlk girişten sonra bootstrap parola değişkenini kaldırabilirsiniz; mevcut hesap korunur.
 
-JWT imzalama anahtarı Jwt__SigningKey ortam değişkeninden gelir; Docker Compose bunun için .env içindeki JWT_SIGNING_KEY değerini kullanır. Anahtar kaynak kodunda bulunmaz. Issuer ve Audience appsettings.json içinde ayarlıdır. Token 30 dakika geçerlidir; imza, issuer, audience ve süre API'de doğrulanır. Girişte 5 yanlış parola denemesi hesabı 5 dakika kilitler. Auth uçlarında IP başına dakikada 15 istek sınırı vardır. Üretimde HTTPS ve kalıcı Data Protection anahtar depolaması yapılandırılmalıdır.
+JWT imzalama anahtarı Jwt__SigningKey ortam değişkeninden gelir; Docker Compose bunun için .env içindeki JWT_SIGNING_KEY değerini kullanır. Anahtar kaynak kodunda bulunmaz. Issuer ve Audience appsettings.json içinde ayarlıdır. Access token varsayılan olarak 15 dakika geçerlidir; imza, issuer, audience ve süre API'de doğrulanır. Jwt:AccessTokenMinutes (1–60), Jwt:RefreshTokenDays (1–90) ve Jwt:ClockSkewSeconds (0–120) ayarları başlangıçta doğrulanır. Compose için .env içindeki JWT_ACCESS_TOKEN_MINUTES, JWT_REFRESH_TOKEN_DAYS ve JWT_CLOCK_SKEW_SECONDS değerleri kullanılabilir. Girişte 5 yanlış parola denemesi hesabı 5 dakika kilitler. Auth uçlarında IP başına dakikada 15 istek sınırı vardır. Üretimde HTTPS ve kalıcı Data Protection anahtar depolaması yapılandırılmalıdır.
 
 Angular /register ve /login formları Identity API'sine bağlıdır. Girişten sonra geçerli bir yerel returnUrl varsa o sayfaya gidilir; dış adresler reddedilir. /admin ve alt sayfaları Admin guard ile, /basket oturum guard ile korunur. appIdentityCheck direktifi anonim/kayıtlı/yönetici kullanıcıya göre bağlantıları gösterir. UI kontrolüne ek olarak API'de ürün yazma ve görsel yükleme Admin rolü gerektirir; müşteri ve sipariş uçlarının tümü Admin rolü gerektirir. Ürün okuma ve görsel sunumu herkese açıktır. Oturumsuz istek 401, yetkisiz rol 403 alır.
 
-JWT tarayıcının localStorage veya sessionStorage alanına yazılmaz; sekme belleğinde tutulur. Sayfa yenilenince yeniden giriş gerekir. Çıkış, tarayıcıdaki token'ı siler; daha önce verilmiş JWT, 30 dakikalık süresi dolana kadar sunucuda geçerlidir. Refresh token veya sunucuda anlık token iptali bu aşamada eklenmedi.
+Access JWT yalnızca sekme belleğinde tutulur. Refresh token, HttpOnly ve SameSite=Strict cookie içinde, /api/auth yoluyla sınırlı saklanır; JavaScript ve JSON yanıtı token'ı okuyamaz. Üretimde Secure zorunludur; yerel Development HTTP kullanımında kapatılır. PostgreSQL RefreshSessions tablosunda yalnızca SHA-256 token hash'i, kullanıcı/güvenlik damgası, oturum zinciri ve süreler saklanır. RefreshTokenSessions migration'ı API başlangıcında uygulanır.
+
+POST /api/auth/refresh cookie'deki token'ı tek kullanımlık olarak tüketir ve yeni access/refresh çifti verir. Yenilemeler aynı oturum zincirinin varsayılan 7 günlük mutlak bitişini uzatmaz. Kullanılmış token tekrar sunulursa zincirin tamamı iptal edilir. PostgreSQL transaction kilidi aynı zincirdeki eşzamanlı rotate/replay/logout işlemlerini sıralar. Kilitli kullanıcı, değişmiş security stamp, süresi dolmuş veya iptal edilmiş oturum yenilenemez. POST /api/auth/logout mevcut zinciri iptal eder ve cookie'yi siler. Bu uçlar güvenilen Origin kontrolü yapar. Daha önce verilmiş access JWT, kendi süresi dolana kadar geçerlidir.
+
+UI açılışta cookie ile sessiz oturum geri yükler; korumalı sayfaların guard'ları bu işlemin bitmesini bekler. API 401 döndürdüğünde interceptor tek bir refresh çağrısını eşzamanlı istekler arasında paylaşır ve her isteği en fazla bir kez yeniden gönderir. Yenileme reddedilirse giriş sayfasına güvenli returnUrl ile dönülür. Başarısız refresh çağrıları kendi kendini yeniden denemez. Başka origin'deki URL'lere token gönderilmez. Tarayıcıda birden fazla sekme aynı cookie'yi paylaşır; aynı eski token'la farklı sekmelerin tam eşzamanlı yenilemesi tekrar kullanım olarak değerlendirilip yeniden giriş gerektirebilir. Üretimde UI ve API'yi aynı site üzerinden sunun.
+
+GlobalErrorInterceptor, auth yenileme akışının sonucunu bekleyip 0/400/401/403/404/409/422/429/5xx hatalarını güvenli Türkçe bildirimlere dönüştürür. Sunucu exception metni kullanıcıya gösterilmez. Hata bileşene de iletilir; form alanı hataları korunur. wasHttpErrorHandled ile eski bileşenler ikinci bildirim üretmez. SKIP_GLOBAL_ERROR HttpContextToken, giriş/kayıt gibi kendi inline mesajını gösteren isteklerde kullanılabilir; sağlık kontrolleri sessiz kalır. Alertify ve Toastr servisleri korunmuştur.
 
 Postman koleksiyonuna Authentication klasörü eklendi. email ve password değişkenlerini ayarlayıp Login çalıştırın; dönen accessToken koleksiyon değişkenine kaydedilir ve diğer isteklerde Bearer olarak kullanılır. Admin işlemleri için .env içindeki yönetici hesabıyla giriş yapın.
+
+Refresh session ve Logout istekleri Postman koleksiyonundadır. Cookie jar açıkken Login/Register yanıtındaki HttpOnly refresh cookie otomatik saklanır ve bu isteklere gönderilir. Refresh token JSON gövdesinde veya koleksiyon değişkeninde bulunmaz. Başarılı yenileme accessToken değişkenini günceller.
 
 ### Google ve Facebook
 
@@ -117,6 +125,38 @@ Frontend `http://localhost:4200` adresindedir. Geliştirme sunucusu `/api` istek
 `GET /api/products/search?name=kalem&page=1&pageSize=10` ürün adını Türkçe analizle arar. `minPrice`, `maxPrice` ve `inStock=true` parametreleriyle fiyat aralığı ve stok filtresi uygulanabilir. Örnek: `GET /api/products/search?name=kalem&minPrice=10&maxPrice=500&inStock=true&page=1&pageSize=10`. Yanıt, mevcut `/api/products/paged` ile aynı `items`, `totalCount`, `page`, `pageSize` biçimindedir. Mağaza ürün ekranındaki arama formu bu ucu kullanır; filtresiz listeleme PostgreSQL sayfalamasını kullanmaya devam eder.
 
 Yerel API'yi Docker dışında çalıştıracaksanız `Search__Enabled=true` ve `Search__Url=http://localhost:9200` ortam değişkenlerini ayarlayın. İsteğe bağlı `Search__IndexName` ve korumalı bir Elasticsearch kurulumu için `Search__ApiKey` kullanılabilir. API anahtarını kaynak koda veya `appsettings.json` dosyasına koymayın. Compose içindeki Elasticsearch güvenliği yalnızca yerel geliştirme için kapalıdır ve port sadece `127.0.0.1` adresine bağlanır. Elasticsearch volume'u `elasticsearch_data` olarak saklanır. Bu özellik PostgreSQL migration'ı gerektirmez. Elasticsearch için Docker Desktop'a yeterli bellek ayırın.
+
+## Sipariş yönetimi, SMTP ve erişim
+
+Yönetim panelindeki `/admin/orders` ekranında siparişleri müşteri, sipariş numarası ve duruma göre filtreleyebilirsiniz. Detay penceresi sipariş anında kaydedilen ürün satırlarını, adresi ve toplamı gösterir. **Siparişi tamamla** işlemi tarihi kaydeder ve müşterinin bağlı hesabı varsa SMTP bildirimi kuyruğa ekler. Aynı siparişin yeniden tamamlanması ek bildirim üretmez. Eski kayıtlarda geçmiş fiyat ve adet bilgisi olmayabilir.
+
+Docker geliştirme ortamı SMTP hedefi olarak yerel Mailpit kullanır. `docker compose up -d --build api` komutundan sonra test e-postalarını [Mailpit](http://localhost:8025) ekranında görebilirsiniz. Gerçek SMTP için `.env` dosyasında `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM`, `SMTP_USERNAME`, `SMTP_PASSWORD` ve `SMTP_SECURITY` ayarlarını kullanın. Sağlayıcınıza göre `StartTls` veya `SslOnConnect` seçin. Docker anahtar volume'u, API yeniden başladığında sıradaki e-postaların ve parola sıfırlama bağlantılarının çalışmasına devam etmesini sağlar.
+
+Giriş ekranındaki **Parolamı unuttum** bağlantısı e-posta isteği oluşturur. Yanıt hesabın bulunup bulunmadığını göstermez. Yerel parola kullanılan hesaplar için bir saat geçerli bağlantı gönderilir. Başarılı sıfırlama kullanılan bağlantıyı ve önceki JWT/refresh oturumlarını geçersiz kılar.
+
+**Roller**, **Endpoint yetkileri** ve **Kullanıcılar** sayfaları Admin rolüne açıktır. Rolü oluşturun, işlem izinlerini seçin ve kullanıcıya atayın. Yönetim API'si her istekte güncel izinleri kontrol eder. Mağazanın mevcut herkese açık ürün GET adresleri korunur. Yönetim ürün listesi `GET /api/products/manage/paged` adresinde `products.read` ister.
+
+Ürün tablosundaki **QR kod** düğmesi kodu gösterir ve PNG indirme sunar. **QR ile stok** ekranında kamera veya görsel dosyası ile kodu okutun ve yeni stok adedini kaydedin. Tarayıcı kamerayı localhost veya HTTPS üzerinden açabilir. Başka bir işlem stok değerini değiştirdiyse API 409 döndürür ve ekrana güncel değer gelir.
+
+## Serilog, Seq ve API hataları
+
+Serilog, API isteklerini süre, durum kodu, iz kimliği ve varsa kullanıcı kimliği ile konsola kaydeder. Beklenmeyen hatalar sunucuda exception bilgisiyle kaydedilir. API istemcisi ise `application/problem+json` biçiminde genel bir mesaj, HTTP durum kodu ve `traceId` alır. Seq'te ilgili hatayı `TraceId = 'yanıttaki-iz-kimliği'` ifadesiyle bulun.
+
+Yerel Seq için [Datalust lisansını](https://datalust.co/doc/eula-current.pdf) kabul ettikten sonra git dışında kalan `.env` dosyasında `SEQ_ACCEPT_EULA=Y`, `SEQ_ADMIN_PASSWORD=<yerel-parola>` ve `SEQ_SERVER_URL=http://seq:80` değerlerini ayarlayın. `docker compose --profile observability up -d --build seq api` komutuyla çalıştırıp [Seq Events](http://localhost:5341) ekranına `admin` hesabıyla giriş yapın. Seq başlangıç parolasını ilk girişte değiştirmenizi ister. Seq yalnızca yerel adreste yayınlanır ve verilerini `seq_data` Docker volume'unda saklar. Başka bir Seq sunucusu kullanırken `Seq__ServerUrl` ve gerekirse `Seq__ApiKey` ortam değişkenlerini verin. Seq adresi boş bırakıldığında API logları konsola yazar.
+
+## SignalR ile canlı ürün listeleri
+
+Mağaza ve yönetim ürün sayfaları `/hubs/products` adresine bağlanır. Ürün ekleme, güncelleme veya silme başarılı olduğunda API, `ProductChanged` olayını yayınlar. Listeler geçerli sayfayı ve arama filtrelerini kullanarak veriyi tekrar çeker. Bağlantı geri geldiğinde arada kaçan değişiklikleri almak için liste yenilenir. Geliştirmede Angular proxy WebSocket isteklerini API'ye yönlendirir. Dağıtımda `/hubs/*` yollarını API'ye yönlendirin ve ters proxy'de WebSocket yükseltmesini etkinleştirin.
+
+## Alışveriş sepeti ve sipariş
+
+Mağaza ürün sayfasındaki **Sepete ekle** düğmesi stoktaki ürünü giriş yapan kullanıcının sepetine ekler. Mağaza menüsündeki **Sepet** düğmesi Angular Material penceresini ihtiyaç anında yükler. Aynı içerik `/basket` adresinden de açılır. Sepette adet değiştirilebilir, ürün kaldırılabilir ve teslimat adresi girilerek sipariş oluşturulabilir. Bu akışta ödeme alınmaz.
+
+`GET /api/basket` aktif sepeti döndürür. `POST /api/basket/items` ürün kimliği ve adet alır. `PUT /api/basket/items/{itemId}` adedi değiştirir ve `DELETE /api/basket/items/{itemId}` satırı kaldırır. `POST /api/basket/checkout` isteği `basketId`, `address`, `expectedTotal` ve isteğe bağlı `note` alır. Tüm işlemler JWT'deki kullanıcıya göre yetkilendirilir. Stok veya toplam değiştiğinde API 409 döndürür. Aynı sepet için tekrar gönderilen checkout, önceki sipariş numarasını döndürür.
+
+`ShoppingBasketCheckout` migration'ı API açılışında Identity migration'larından sonra uygulanır. PostgreSQL, kullanıcı başına tek aktif sepeti ve sepet başına tek siparişi zorunlu tutar. Checkout sırasında stok düşümü ve sipariş kaydı aynı transaction içinde tamamlanır. Sipariş yöneticileri `/admin/orders` ekranında sipariş anındaki ürün adını, adedi, birim fiyatı ve toplamı görebilir. Önceden kaydedilen siparişler mevcut ürün kimliği listesini kullanmaya devam eder.
+
+Angular, ihtiyaç olan hub'lara ayrı ayrı bağlanır. `/hubs/products` herkese açık ürün değişiklikleri için kullanılır. `/hubs/basket` olayları yalnızca sepet sahibine, `/hubs/orders` olayları yalnızca Admin rolüne iletilir. Kimlik doğrulaması gereken bağlantılar JWT süresi dolunca güncel token ile yeniden kurulur. Yeniden bağlanan ekranlar durumu HTTP üzerinden tekrar alır.
 
 ## Ürün görseli yükleme
 

@@ -5,7 +5,19 @@ services:
       dockerfile: backend/ECommerce.Api/Dockerfile
     environment:
       ASPNETCORE_ENVIRONMENT: Development
+      DataProtection__KeysPath: /data/keys
+      Smtp__Host: ${SMTP_HOST:-mailpit}
+      Smtp__Port: ${SMTP_PORT:-1025}
+      Smtp__Security: ${SMTP_SECURITY:-None}
+      Smtp__From: ${SMTP_FROM:-ecommerce@example.test}
+      Smtp__Username: ${SMTP_USERNAME:-}
+      Smtp__Password: ${SMTP_PASSWORD:-}
+      Seq__ServerUrl: ${SEQ_SERVER_URL:-}
+      Seq__ApiKey: ${SEQ_API_KEY:-}
       Jwt__SigningKey: ${JWT_SIGNING_KEY:?Set JWT_SIGNING_KEY in .env}
+      Jwt__AccessTokenMinutes: ${JWT_ACCESS_TOKEN_MINUTES:-15}
+      Jwt__RefreshTokenDays: ${JWT_REFRESH_TOKEN_DAYS:-7}
+      Jwt__ClockSkewSeconds: ${JWT_CLOCK_SKEW_SECONDS:-10}
       BootstrapAdmin__Email: ${BOOTSTRAP_ADMIN_EMAIL:-}
       BootstrapAdmin__Password: ${BOOTSTRAP_ADMIN_PASSWORD:-}
       Authentication__Google__Enabled: ${GOOGLE_LOGIN_ENABLED:-false}
@@ -26,11 +38,35 @@ services:
       - "127.0.0.1:5237:8080"
     volumes:
       - product_images:/data/product-images
+      - data_protection:/data/keys
     depends_on:
       postgres:
         condition: service_healthy
       elasticsearch:
         condition: service_healthy
+      mailpit:
+        condition: service_started
+
+  mailpit:
+    image: axllent/mailpit:v1.33.1
+    ports:
+      - "127.0.0.1:8025:8025"
+    environment:
+      MP_MAX_MESSAGES: 100
+      MP_DATABASE: /data/mailpit.db
+    volumes:
+      - mailpit_data:/data
+
+  seq:
+    image: datalust/seq:2026.1
+    profiles: [observability]
+    environment:
+      ACCEPT_EULA: ${SEQ_ACCEPT_EULA:-N}
+      SEQ_FIRSTRUN_ADMINPASSWORD: ${SEQ_ADMIN_PASSWORD:-}
+    ports:
+      - "127.0.0.1:5341:80"
+    volumes:
+      - seq_data:/data
 
   elasticsearch:
     image: docker.elastic.co/elasticsearch/elasticsearch:9.5.7
@@ -69,3 +105,6 @@ volumes:
   postgres_data:
   product_images:
   elasticsearch_data:
+  seq_data:
+  mailpit_data:
+  data_protection:

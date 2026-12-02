@@ -34,6 +34,7 @@ public static class ServiceRegistration
         services.AddScoped<IProductImageService, ProductImageService>();
         services.AddScoped<ICommerceWriteService, CommerceWriteService>();
         services.AddScoped<ICommerceReadService, CommerceReadService>();
+        services.AddScoped<IBasketService, BasketService>();
 
         return services;
     }
