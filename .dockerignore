@@ -6,7 +6,6 @@
 .npm-cache
 .postgres-data
 .db-backups
-frontend
 k8s
 postman
 **/bin

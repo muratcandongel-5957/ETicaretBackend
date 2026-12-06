@@ -8,7 +8,6 @@
 /.postgres.log
 /.vs/
 /backend/.vs/
-/frontend/.vs/
 /backend/**/bin/
 /backend/**/obj/
 /backend/**/appsettings.Development.local.json

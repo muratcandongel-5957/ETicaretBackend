@@ -1,11 +1,11 @@
 # Yerel Kubernetes kurulumu
 
-Docker Desktop Linux container modunda çalışırken [kind](https://kind.sigs.k8s.io/docs/user/quick-start/) ve `kubectl` ile tek düğümlü bir geliştirme kümesi kurabilirsiniz. Komutları depo kökünde PowerShell üzerinden çalıştırın.
+Docker Desktop Linux container modunda çalışırken [kind](https://kind.sigs.k8s.io/docs/user/quick-start/) ve `kubectl` ile tek düğümlü bir geliştirme kümesi kurabilirsiniz. [ETicaretFrontend](https://github.com/muratcandongel-5957/ETicaretFrontend) ve ETicaretBackend depolarını aynı üst dizinde ayrı klasörlere alın. Komutları ETicaretBackend kökünde PowerShell üzerinden çalıştırın. Frontend başka bir konumdaysa `docker build` komutuna o klasörün yolunu verin.
 
 ```powershell
 kind create cluster --name eticaret --wait 120s
 docker build -f backend/ECommerce.Api/Dockerfile -t eticaretapi-api:k8s-local .
-docker build -t eticaretapi-web:k8s-local ./frontend
+docker build -t eticaretapi-web:k8s-local ../ETicaretFrontend
 kind load docker-image eticaretapi-api:k8s-local eticaretapi-web:k8s-local --name eticaret
 ```
 

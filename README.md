@@ -1,4 +1,6 @@
-# ECommerce proje kurulumu
+# ETicaret Backend
+
+ASP.NET Core Web API ve veritabanı bu depoda yer alır. Angular uygulaması [ETicaretFrontend](https://github.com/muratcandongel-5957/ETicaretFrontend) deposundan ayrı bir klasöre alınır.
 
 ## CQRS, Identity ve giriş akışı
 
@@ -33,9 +35,7 @@ OAuth state/correlation kontrolünü ASP.NET Core sağlayıcı middleware'i yür
 Bu çalışma alanında iki bağımsız Visual Studio çözümü bulunur:
 
 - Backend: `backend/ECommerce.Backend.sln` — Onion Architecture ile ASP.NET Core Web API, .NET 10
-- Frontend: `frontend/ECommerce.Frontend.sln` — Angular 22
-
-Node.js 26 ile Angular 22 uyumludur. Angular CLI proje bağımlılığıdır; global kurulum gerekmez.
+- Frontend: ETicaretFrontend deposunun kökündeki `ECommerce.Frontend.sln` — Angular 22
 
 ## .NET 10 hedefi ve geçiş adımları
 
@@ -96,6 +96,8 @@ API ve DBeaver bağlantısı `localhost:5432`, `ecommerce` veritabanı ve `postg
 Docker veritabanında `backend/database/001_create_products.sql` dosyasındaki üç temsili ürün bulunur ve mevcut EF Core migration uygulanmıştır. Yeni bir bilgisayarda boş volume ile başlarsanız önce bu SQL dosyasını çalıştırın, ardından migration'ı uygulayın. Eski veritabanı yedeği gerekli değildir.
 ## Çalıştırma
 
+İlk kurulumda `.env.example` dosyasını `.env` olarak kopyalayın. `POSTGRES_PASSWORD` ve `JWT_SIGNING_KEY` değerlerini ayarlayın. Mevcut `eticaretapi_postgres_data` diskiyle devam edecekseniz önceki PostgreSQL parolasını kullanın.
+
 Windows Smart App Control yerel derlenen API DLL dosyalarını engelliyorsa korumayı açık tutarak API'yi Linux konteynerinde çalıştırın:
 
 ```powershell
@@ -110,9 +112,10 @@ Backend için Visual Studio'da `backend/ECommerce.Backend.sln` dosyasını açı
 dotnet run --project backend/ECommerce.Api/ECommerce.Api.csproj --launch-profile http
 ```
 
-Frontend için ayrı olarak `frontend/ECommerce.Frontend.sln` dosyasını açın veya `frontend` klasöründe şunu çalıştırın:
+Frontend için ETicaretFrontend deposunun kökünde şunu çalıştırın:
 
 ```powershell
+npm ci
 npm start
 ```
 
@@ -206,7 +209,7 @@ Angular onay pencerelerinin ortak görünümü `shared/dialog/BaseDialogComponen
 
 ## Angular çoklu layout
 
-Kök `App` yalnızca ana `router-outlet` bileşenini barındırır. Mağaza rotaları (`/`, `/products`, `/basket`) `frontend/src/app/layouts/store` altındaki üst menülü StoreLayoutModule ile açılır. Yönetim rotaları (`/admin/dashboard`, `/admin/orders`, `/admin/products`, `/admin/customers`) `frontend/src/app/layouts/admin` altındaki yan menülü AdminLayoutModule ile açılır. Her layout kendi içindeki `router-outlet` ile sayfalarını gösterir. Admin layout, ayrı `AdminSidebarComponent` ve `AdminHeaderComponent` bileşenlerini kullanır. Mağaza layout, `StoreHeaderComponent`, `StoreIntroComponent` ve `StoreFooterComponent` bileşenlerinden oluşur. API durum göstergesi `shared` modülünden iki layout'a eklenir.
+Frontend deposunda kök `App` ana `router-outlet` bileşenini barındırır. Mağaza rotaları (`/`, `/products`, `/basket`) `src/app/layouts/store` altındaki StoreLayoutModule ile açılır. Yönetim rotaları `src/app/layouts/admin` altındaki AdminLayoutModule ile açılır. Her layout kendi `router-outlet` bileşeniyle sayfalarını gösterir.
 ## Angular Material ve Bootstrap
 
 Frontend bağımlılıklarına Angular Material/CDK 22 ve Bootstrap 5 eklendi. `angular.json` önce Bootstrap CSS'i, sonra Material temasını ve proje stillerini yükler; Bootstrap etkileşim paketi de dahil edilmiştir. Yönetim ürün formu, tablosu, paginator'ı ve silme dialog'u Material bileşenlerini; mağaza ürün kartları Bootstrap ızgarasını kullanır. Material modülleri yalnızca ilgili ürün modülüne import edilir.
@@ -215,7 +218,7 @@ Frontend bağımlılıklarına Angular Material/CDK 22 ve Bootstrap 5 eklendi. `
 Frontend'de `core/notifications` altındaki `MessageType` enum'u `error`, `message`, `notify`, `success` ve `warning` türlerini tanımlar. `AlertifyService.show(metin, tür, saniye)` bildirimi sağ üst köşede gösterir. Ürün, müşteri ve sipariş yükleme hataları bu servisle bildirilir. Uyarı metinleri HTML olarak yorumlanmadan eklenir. AlertifyJS 1.14.0 GPL-3.0 lisanslıdır; kapalı kaynak dağıtım için ticari lisans koşulları ayrıca değerlendirilmelidir.
 ## Toastr bildirimleri
 
-Alertify yapısı korunur: ürün, müşteri ve sipariş listeleme hatalarını göstermeye devam eder. Ürün oluşturma, güncelleme ve silme sonuçları ise `ToastrNotificationService.show(metin, tür, başlık?, süreMs?)` üzerinden bildirilir. Toastr sağ üstte, kapatma düğmeli, ilerleme çubuklu ve yinelenen mesajları engelleyecek şekilde yapılandırılmıştır; renkleri `src/styles.scss` içinde özelleştirilmiştir. `MessageType` enum'unun beş türü iki serviste de kullanılabilir. `ngx-toastr` 20'nin Angular 21 peer aralığı nedeniyle `frontend/.npmrc` içinde uyumluluk ayarı bulunur; Angular 22 derlemesi ve testleriyle doğrulanır.
+Alertify ürün, müşteri ve sipariş listeleme hatalarını gösterir. Ürün oluşturma, güncelleme ve silme sonuçları `ToastrNotificationService.show(metin, tür, başlık?, süreMs?)` üzerinden bildirilir. Toastr sağ üstte kapatma düğmesi ve ilerleme çubuğuyla gösterilir. `MessageType` enum'unun beş türü iki serviste de kullanılabilir. `ngx-toastr` 20'nin Angular 21 peer aralığı nedeniyle frontend deposunun `.npmrc` dosyasında uyumluluk ayarı bulunur.
 ## Spinner bekleme altyapısı
 
 `LoadingService`, eşzamanlı `/api/` isteklerini sayar. `loadingInterceptor`, yanıt, hata veya iptal sonunda sayacı azaltır. Kısa isteklerde ekranın yanıp sönmemesi için tam ekran Material spinner 200 ms sonra görünür; tüm istekler bittiğinde kapanır. `/api/health` çağrıları göstergeyi tetiklemez. İstisna gereken istekler `SKIP_LOADING` HTTP context değeriyle atlanabilir. Mevcut sayfa yükleme mesajları ve bildirim servisleri korunur.
