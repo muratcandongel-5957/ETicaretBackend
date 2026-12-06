@@ -1,9 +1,15 @@
 .env
+.env.*
 .git
 .vs
+.dotnet
+.npm-cache
+.postgres-data
+.db-backups
 frontend
+k8s
 postman
 **/bin
 **/obj
-**/appsettings.Development.local.json
+**/appsettings.*.local.json
 **/appsettings.Development.local.example.json

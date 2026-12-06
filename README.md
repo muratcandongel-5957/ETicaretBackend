@@ -118,6 +118,10 @@ npm start
 
 Frontend `http://localhost:4200` adresindedir. Geliştirme sunucusu `/api` isteklerini `http://localhost:5237` adresindeki backend'e yönlendirir. `GET /api/health` API durumunu, `GET /api/health/database` PostgreSQL bağlantısını denetler. `GET /api/products` veritabanındaki ürünleri döndürür.
 
+## Kubernetes
+
+Angular, API, PostgreSQL, Elasticsearch ve Mailpit için yerel Kubernetes kurulumu [Kubernetes kurulum rehberinde](k8s/README.md) yer alıyor.
+
 ## Elasticsearch ürün araması
 
 `docker compose up -d --build api` yerel Elasticsearch 9.5.7 servisini başlatır. Compose içindeki `Search__Enabled=true` ve `Search__Url=http://elasticsearch:9200` ayarları API'yi aramaya bağlar. API her açıldığında mevcut PostgreSQL ürünlerinden `products-v1` indeksini yeniden oluşturur; ürün ekleme, güncelleme ve silme işlemleri başarılı veritabanı kaydından sonra indekse yansıtılır. PostgreSQL asıl veri kaynağıdır. Elasticsearch geçici olarak erişilemezse veritabanı işlemi tamamlanır, hata API loguna yazılır; bağlantı düzeldikten sonra API'yi yeniden başlatmak indeksi onarır. Arama servisi çalışmıyorsa arama ucu `503` döndürür.
